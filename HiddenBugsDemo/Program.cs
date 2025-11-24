@@ -16,24 +16,38 @@ namespace HiddenBugsDemo
         public List<string> Endpoints { get; set; }
 
         // Simulates a "sometimes-null" config loader.
-        // Returns null if file does not exist or the JSON is invalid.
+        // Returns a default config if file does not exist or the JSON is invalid.
         public static AppConfig Load(string path)
         {
             if (!File.Exists(path))
             {
-                // Hidden bug #1 source: returning null can lead to NRE later.
-                return null;
+                // Return a default config instead of null
+                return new AppConfig
+                {
+                    ApiBaseUrl = "",
+                    Endpoints = new List<string>()
+                };
             }
 
             try
             {
                 var json = File.ReadAllText(path);
-                return JsonSerializer.Deserialize<AppConfig>(json);
+                var config = JsonSerializer.Deserialize<AppConfig>(json);
+                // Ensure config is not null and has default values for missing properties
+                return config ?? new AppConfig
+                {
+                    ApiBaseUrl = "",
+                    Endpoints = new List<string>()
+                };
             }
             catch
             {
-                // Swallowing errors and returning null: caller won't check!
-                return null;
+                // Return a default config instead of null
+                return new AppConfig
+                {
+                    ApiBaseUrl = "",
+                    Endpoints = new List<string>()
+                };
             }
         }
     }
@@ -72,22 +86,22 @@ namespace HiddenBugsDemo
     {
         public static int CountLettersOfFirstItem(IEnumerable<string> items)
         {
-            // Hidden bug #3 source: First() will throw InvalidOperationException if sequence is empty.
-            var first = items.First();
-            return first.Length;
+            // Handle empty sequence and null items
+            var first = items?.FirstOrDefault();
+            return first?.Length ?? 0;
         }
 
         public static int CountLettersOfSecondItem(IEnumerable<string> items)
         {
-            // Hidden bug #4 source: ElementAt(1) can throw if there aren't at least 2 items.
-            var second = items.ElementAt(1);
-            return second.Length;
+            // Handle sequence with less than 2 items and null items
+            var second = items?.ElementAtOrDefault(1);
+            return second?.Length ?? 0;
         }
 
         public static int CountLettersOfNullable(string maybeNull)
         {
-            // Hidden bug #5 source: direct dereference on possibly null string.
-            return maybeNull.Length; // NRE when maybeNull is null
+            // Check for null before dereferencing
+            return maybeNull?.Length ?? 0;
         }
     }
 
@@ -128,8 +142,8 @@ namespace HiddenBugsDemo
             var cfgPath = args.FirstOrDefault() ?? "appsettings.json";
             var cfg = AppConfig.Load(cfgPath);
 
-            // Hidden bug #1 manifestation: cfg may be null.
-            Console.WriteLine($"Configured API base: {cfg.ApiBaseUrl}"); // NullReferenceException if cfg is null
+            // Fixed: cfg is never null now
+            Console.WriteLine($"Configured API base: {cfg.ApiBaseUrl}");"},{null
 
             // 2) Initialize API client with extremely low timeout to induce network timeouts.
             // If cfg.ApiBaseUrl is null or empty, fallback to a known-unroutable address.
@@ -191,12 +205,12 @@ namespace HiddenBugsDemo
                 Console.WriteLine("Processing error (second item missing): " + ex.GetType().Name);
             }
 
-            // Hidden bug #5 actual NRE: firstItem may be null.
-            Console.WriteLine("First item uppercase: " + firstItem.ToUpper()); // NullReferenceException
+            // Fixed: Check if firstItem is null before calling ToUpper()
+            Console.WriteLine("First item uppercase: " + (firstItem?.ToUpper() ?? "(null)")); 
 
             // 5) Use response assuming it exists (it may be null due to network failure).
-            // This line will likely not be reached because of the NRE above, but if it is:
-            Console.WriteLine("Server said: " + firstResponse.Trim()); // NRE if firstResponse is null
+            // Fixed: Check if firstResponse is null before calling Trim()
+            Console.WriteLine("Server said: " + (firstResponse?.Trim() ?? "(null)")); 
 
             Console.WriteLine("HiddenBugsDemo finished.");
             return 0;
